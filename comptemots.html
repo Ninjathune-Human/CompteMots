@@ -181,6 +181,11 @@
   .faute .msg{color:var(--muted)}
   .faute .sug{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
   .faute .sug b{font-weight:500;padding:1px 8px;border-radius:6px;background:var(--subtle);box-shadow:inset 0 0 0 1px var(--line)}
+  .faute.doute > .pt{background:none;box-shadow:inset 0 0 0 1.5px var(--faint)}
+  .faute.doute > .pt.c-orth{box-shadow:inset 0 0 0 1.5px var(--danger)} .faute.doute > .pt.c-gram{box-shadow:inset 0 0 0 1.5px var(--warn)}
+  .faute.doute > .pt.c-typo{box-shadow:inset 0 0 0 1.5px var(--measure)}
+  .faute .sug b.accord{background:color-mix(in oklab,var(--ok) 14%,var(--subtle));box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--ok) 50%,transparent)}
+  .vbilan{margin:12px 0 0;color:var(--ink-2);font-size:.8125rem}
   .faute .ou{color:var(--faint);margin-inline-start:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:50%}
   .vide{margin:12px 0 0;color:var(--muted)}
   #suite{margin-top:12px}
@@ -348,7 +353,7 @@
 
       <h2>Orthographe et grammaire</h2>
       <div class="verif">
-        <p><span id="vinfo">Vérification par <a href="https://languagetool.org" target="_blank" rel="noopener">LanguageTool</a>, installé sur votre propre serveur : le texte ne part chez aucun tiers.</span><span id="vocr" hidden> Sur les photos, une lettre mal lue compte comme une faute.</span></p>
+        <p><span id="vinfo">Vérification croisée par <a href="https://languagetool.org" target="_blank" rel="noopener">LanguageTool</a> et <a href="https://grammalecte.net" target="_blank" rel="noopener">Grammalecte</a>, installés sur votre propre serveur : le texte ne part chez aucun tiers.</span><span id="vocr" hidden> Sur les photos, une lettre mal lue compte comme une faute.</span></p>
         <button class="btn" data-variant="secondaire" id="verifier" type="button"><span>Vérifier le texte</span></button>
       </div>
       <div class="progress" id="vprog" hidden><div class="track"><div class="bar" id="vbar"></div></div><span id="vstatut" role="status" aria-live="polite"></span></div>
@@ -359,6 +364,7 @@
         <button class="tile" type="button" data-c="typo" aria-pressed="false"><span class="l"><i class="pt c-typo"></i>Ponctuation et typographie</span><span class="v num">0</span></button>
         <button class="tile" type="button" data-c="style" aria-pressed="false"><span class="l"><i class="pt c-style"></i>Style</span><span class="v num">0</span></button>
       </div>
+      <p class="vbilan" id="vbilan" hidden></p>
       <p class="vide" id="vide" hidden>Aucune faute relevée.</p>
       <div class="fautes" id="fautes"></div>
       <button class="btn" data-variant="secondaire" id="suite" type="button" hidden><span>Afficher la suite</span></button>
@@ -689,15 +695,19 @@ function fermer() {
   afficher();
 }
 
-/* ---------- orthographe et grammaire : LanguageTool installé sur votre propre serveur ----------
-   La page servie par ce serveur (nginx) lui transmet /v2/check : le texte ne part chez aucun tiers.
+/* ---------- orthographe et grammaire : LanguageTool et Grammalecte, installés sur votre propre serveur ----------
+   La page servie par ce serveur (nginx) lui transmet /v2/check (LanguageTool) et /grammalecte/ : le texte ne part chez aucun tiers.
    Ailleurs (GitHub Pages, fichier ouvert en local), pas de serveur : le bouton reste en place, désactivé.
-   Le texte part en morceaux de 18 Ko au plus, coupés entre deux paragraphes. */
-const LT = /(^|\.)github\.io$/.test(location.hostname) || location.protocol === 'file:' ? null : new URL('v2/check', location.href).href;
+   Les deux correcteurs analysent chaque morceau (18 Ko au plus, coupé entre deux paragraphes). Une faute soulignée
+   au même endroit par les deux est « confirmée » ; signalée par un seul, elle est « à vérifier ». Les corrections
+   proposées par les deux passent en tête : chacun seul se trompe parfois de correction, rarement les deux ensemble. */
+const SERVEUR = !(/(^|\.)github\.io$/.test(location.hostname) || location.protocol === 'file:');
+const LT = SERVEUR ? new URL('v2/check', location.href).href : null;
+const GC = SERVEUR ? new URL('grammalecte/gc_text/fr', location.href).href : null;
 const LT_OCTETS = 18000, LT_PAGE = 100;
 const enc = new TextEncoder(), octets = t => enc.encode(t).length;
 const dormir = ms => new Promise(r => setTimeout(r, ms));
-let vGen = 0, fautes = [], filtre = null, montrees = LT_PAGE, vFini = false;
+let vGen = 0, fautes = [], filtre = null, montrees = LT_PAGE, vFini = false, gcPanne = false;
 function categorie(m) {
   const t = (m.rule?.issueType || '').toLowerCase(), c = m.rule?.category?.id || '';
   if (t === 'misspelling' || c === 'TYPOS') return 'orth';
@@ -705,6 +715,9 @@ function categorie(m) {
   if (['typographical', 'whitespace', 'characters', 'punctuation'].includes(t) || c === 'PUNCTUATION' || c === 'TYPOGRAPHY') return 'typo';
   return 'style';
 }
+// Types de Grammalecte : typographie, style, le reste est grammaire ; les fautes de dictionnaire sont de l'orthographe
+const GC_TYPO = new Set(['typo', 'esp', 'nbsp', 'num', 'eif', 'tu', 'maj']), GC_STYLE = new Set(['bs', 'pleo', 'redon1', 'redon2', 'mc', 'liga']);
+const gcCat = t => GC_TYPO.has(t) ? 'typo' : GC_STYLE.has(t) ? 'style' : 'gram';
 function couper(p) {   // un paragraphe trop long pour une requête est coupé entre deux phrases
   if (octets(p) <= LT_OCTETS) return [p];
   const res = []; let c = '';
@@ -722,31 +735,74 @@ function morceaux() {
   if (cur.texte) out.push(cur);
   return out;
 }
-const envoyer = t => fetch(LT, { method: 'POST', body: new URLSearchParams({ text: t, language: 'fr' }) });
+const poster = (url, champs) => fetch(url, { method: 'POST', body: new URLSearchParams(champs) });
+async function lireLT(texte, gen) {
+  let r = await poster(LT, { text: texte, language: 'fr' });
+  if (r.status === 429) {   // serveur occupé : une minute d'attente, un seul nouvel essai
+    $('vstatut').textContent = 'Serveur occupé : reprise dans une minute…';
+    await dormir(61000); if (gen !== vGen) return [];
+    r = await poster(LT, { text: texte, language: 'fr' });
+  }
+  if (!r.ok) throw new Error('LanguageTool HTTP ' + r.status);
+  // les règles « grammalecte_ » sont Grammalecte vu à travers LanguageTool : il est déjà interrogé directement
+  return (await r.json()).matches.filter(m => !/^grammalecte/i.test(m.rule?.id || '')).map(m => ({
+    debut: m.offset, fin: m.offset + m.length, cat: categorie(m), msg: m.message, sugg: m.replacements.map(x => x.value) }));
+}
+async function lireGC(texte) {
+  try {
+    const r = await poster(GC, { text: texte });
+    if (!r.ok) throw new Error();
+    const d = await r.json();
+    // Grammalecte numérote chaque ligne (à partir de 1), vides comprises ; ses positions partent du début de la ligne
+    const lignes = texte.split('\n'), debuts = []; let pos = 0;
+    for (const l of lignes) { debuts.push(pos); pos += l.length + 1; }
+    const res = [];
+    for (const para of d.data || []) {
+      const o = debuts[para.iParagraph - 1] ?? 0;
+      for (const e of para.lGrammarErrors || []) if (e.sType !== 'apos')   // apostrophe typographique : masquée
+        res.push({ debut: o + e.nStart, fin: o + e.nEnd, cat: gcCat(e.sType), msg: e.sMessage, sugg: e.aSuggestions || [] });
+      for (const e of para.lSpellingErrors || [])
+        res.push({ debut: o + e.nStart, fin: o + e.nEnd, cat: 'orth', msg: 'Mot inconnu du dictionnaire.', sugg: e.aSuggestions || [] });
+    }
+    return res;
+  } catch { gcPanne = true; return null; }
+}
+// Croise les deux lectures d'un même morceau
+function croiser(texte, lt, gc) {
+  const res = [], pris = new Set();
+  for (const a of lt) {
+    const g = (gc || []).filter((x, i) => !pris.has(i) && x.debut < a.fin && a.debut < x.fin && (pris.add(i), true));
+    if (!g.length) { res.push({ ...a, src: gc ? 'LanguageTool' : 'LanguageTool seul' }); continue; }
+    // une correction de Grammalecte, reportée dans l'étendue soulignée par LanguageTool, que LanguageTool propose aussi
+    const dans = s => texte.slice(a.debut, g[0].debut) + s + texte.slice(g[0].fin, a.fin);
+    const communes = g[0].sugg.map(dans).filter(v => a.sugg.includes(v));
+    const sugg = [...new Set([...communes, ...a.sugg])];
+    res.push({ ...a, msg: a.msg, sugg, src: 'deux', accord: communes.length > 0 });
+  }
+  (gc || []).forEach((x, i) => { if (!pris.has(i)) res.push({ ...x, src: 'Grammalecte' }); });
+  return res.sort((x, y) => x.debut - y.debut);
+}
 async function verifier() {
   const gen = ++vGen, lots = morceaux();
   if (!lots.length) return;
-  fautes = []; filtre = null; montrees = LT_PAGE; vFini = false;
+  fautes = []; filtre = null; montrees = LT_PAGE; vFini = false; gcPanne = false;
   $('verifier').setAttribute('aria-busy', 'true'); $('valerte').hidden = true; $('vprog').hidden = false; $('vbar').style.transform = 'scaleX(0)';
   afficherFautes();
   try {
     for (let i = 0; i < lots.length; i++) {
       const L = lots[i];
       $('vstatut').textContent = lots.length > 1 ? `Vérification ${i + 1}/${lots.length}…` : 'Vérification…';
-      let r = await envoyer(L.texte);
-      if (r.status === 429) {   // débit dépassé : une minute d'attente, un seul nouvel essai
-        $('vstatut').textContent = 'Serveur occupé : reprise dans une minute…';
-        await dormir(61000); if (gen !== vGen) return;
-        r = await envoyer(L.texte);
-      }
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      const data = await r.json();
+      const [lt, gc] = await Promise.all([lireLT(L.texte, gen), lireGC(L.texte)]);
       if (gen !== vGen) return;
-      for (const m of data.matches || []) fautes.push({ m, cat: categorie(m), u: L.segs.findLast(s => s.debut <= m.offset).u });
+      for (const f of croiser(L.texte, lt, gc)) fautes.push({ ...f, texte: L.texte, u: L.segs.findLast(s => s.debut <= f.debut).u });
       $('vbar').style.transform = `scaleX(${(i + 1) / lots.length})`;
       afficherFautes();
     }
     vFini = true;
+    if (gcPanne) {
+      $('valerteTxt').textContent = 'Grammalecte injoignable : aucune faute n\'a pu être confirmée par les deux correcteurs.';
+      $('valerte').hidden = false;
+    }
   } catch (e) {
     if (gen !== vGen) return;
     $('valerteTxt').textContent = 'Serveur LanguageTool injoignable : vérification incomplète. Vérifiez que la VM est allumée, puis relancez.';
@@ -761,6 +817,9 @@ function afficherFautes() {
     b.querySelector('.v').textContent = fmt.format(fautes.filter(f => f.cat === b.dataset.c).length);
     b.setAttribute('aria-pressed', String(filtre === b.dataset.c));
   }
+  const sures = fautes.filter(f => f.src === 'deux').length;
+  $('vbilan').hidden = !fautes.length;
+  $('vbilan').textContent = `${fmt.format(sures)} confirmée${sures > 1 ? 's' : ''} par les deux correcteurs · ${fmt.format(fautes.length - sures)} à vérifier`;
   const liste = filtre ? fautes.filter(f => f.cat === filtre) : fautes;
   $('vide').hidden = !(vFini && !fautes.length);
   $('fautes').replaceChildren(...liste.slice(0, montrees).map(carte));
@@ -768,23 +827,27 @@ function afficherFautes() {
   $('suite').firstElementChild.textContent = `Afficher la suite (${fmt.format(liste.length - montrees)})`;
 }
 function carte(f) {
-  const { m } = f, c = m.context, el = (tag, cls, txt) => Object.assign(document.createElement(tag), cls ? { className: cls } : {}, txt != null ? { textContent: txt } : {});
-  const d = el('div', 'faute');
+  const el = (tag, cls, txt) => Object.assign(document.createElement(tag), cls ? { className: cls } : {}, txt != null ? { textContent: txt } : {});
+  const d = el('div', 'faute' + (f.src === 'deux' ? '' : ' doute'));
+  // contexte : 40 signes de part et d'autre, sans déborder du paragraphe
+  const t = f.texte, a = Math.max(t.lastIndexOf('\n', f.debut) + 1, f.debut - 40);
+  let b = t.indexOf('\n', f.fin); b = Math.min(b < 0 ? t.length : b, f.fin + 40);
   const ctx = el('div', 'ctx');
-  ctx.append(c.text.slice(0, c.offset), el('mark', '', c.text.slice(c.offset, c.offset + c.length)), c.text.slice(c.offset + c.length));
+  ctx.append((a > 0 && t[a - 1] !== '\n' ? '…' : '') + t.slice(a, f.debut), el('mark', '', t.slice(f.debut, f.fin)), t.slice(f.fin, b) + (b < t.length && t[b] !== '\n' ? '…' : ''));
   const sug = el('div', 'sug');
-  for (const r of (m.replacements || []).slice(0, 3)) sug.append(el('b', '', r.value));
-  if (unites.length > 1) sug.append(el('span', 'ou', f.u.nom));
-  d.append(el('i', 'pt c-' + f.cat), ctx, el('div', 'msg', m.message));
-  if (sug.childNodes.length) d.append(sug);
+  f.sugg.slice(0, 3).forEach((v, i) => sug.append(el('b', i === 0 && f.accord ? 'accord' : '', v)));
+  const ou = el('span', 'ou', (f.src === 'deux' ? 'Confirmée' : 'À vérifier · ' + f.src) + (unites.length > 1 ? ' · ' + f.u.nom : ''));
+  ou.title = f.accord ? 'Les deux correcteurs proposent la première correction' : '';
+  sug.append(ou);
+  d.append(el('i', 'pt c-' + f.cat), ctx, el('div', 'msg', f.msg), sug);
   return d;
 }
 function oublierVerif() {
-  vGen++; fautes = []; filtre = null; vFini = false;
+  vGen++; fautes = []; filtre = null; vFini = false; gcPanne = false;
   $('verifier').removeAttribute('aria-busy'); $('vprog').hidden = true; $('valerte').hidden = true;
   afficherFautes();
 }
-if (!LT) $('vinfo').textContent = "La vérification fonctionne dans CompteMots ouvert depuis votre serveur, où LanguageTool est installé.";
+if (!LT) $('vinfo').textContent = "La vérification fonctionne dans CompteMots ouvert depuis votre serveur, où LanguageTool et Grammalecte sont installés.";
 $('verifier').addEventListener('click', () => { if ($('verifier').getAttribute('aria-busy') !== 'true') verifier(); });
 $('vtiles').addEventListener('click', e => {
   const b = e.target.closest('button.tile'); if (!b) return;

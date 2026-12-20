@@ -13,7 +13,7 @@ Compter les mots d'un document sans rien installer : un fichier Word, un PDF, ou
 **Principes**
 
 - Local : le comptage se fait dans le navigateur, aucun fichier ne quitte l'appareil. Pas de compte.
-- Orthographe et grammaire : [LanguageTool](https://languagetool.org) installé sur votre propre serveur ; le texte ne part chez aucun tiers. Installation sur une VM Debian : `curl -fsSL https://ninjathune-human.github.io/CompteMots/serveur/installer.sh | sudo bash`, puis ouvrir `http://IP-DE-LA-VM:8088/`.
+- Orthographe et grammaire : vérification croisée par [LanguageTool](https://languagetool.org) et [Grammalecte](https://grammalecte.net), installés sur votre propre serveur ; une faute vue par les deux est confirmée, vue par un seul elle est à vérifier. Le texte ne part chez aucun tiers. Installation sur une VM Debian : `curl -fsSL https://ninjathune-human.github.io/CompteMots/serveur/installer.sh | sudo bash`, puis ouvrir `http://IP-DE-LA-VM:8088/`.
 - Un mot est une suite sans espace contenant une lettre ou un chiffre, comme dans Word.
 - Word : texte, notes et zones de texte lus dans le fichier. PDF : texte de la page, ou reconnaissance si la page est scannée. Photo : reconnaissance de caractères en français.
 - Un seul fichier, `comptemots.html`, sans build : les bibliothèques arrivent du CDN à version figée, à leur premier usage.
@@ -25,7 +25,7 @@ Count the words of a document without installing anything: a Word file, a PDF, o
 **How it works**
 
 - Local: counting runs in the browser, no file leaves the device. No account.
-- Spelling and grammar: [LanguageTool](https://languagetool.org) installed on your own server; the text never goes to a third party. Install on a Debian VM: `curl -fsSL https://ninjathune-human.github.io/CompteMots/serveur/installer.sh | sudo bash`, then open `http://VM-IP:8088/`.
+- Spelling and grammar: cross-checked by [LanguageTool](https://languagetool.org) and [Grammalecte](https://grammalecte.net) on your own server; an error both report is confirmed, one reported by a single engine is to be checked. The text never goes to a third party. Install on a Debian VM: `curl -fsSL https://ninjathune-human.github.io/CompteMots/serveur/installer.sh | sudo bash`, then open `http://VM-IP:8088/`.
 - A word is a run of non-space characters holding a letter or digit, as in Word.
 - Word: text, notes and text boxes read from the file. PDF: the page's text, or recognition on scanned pages. Photo: French character recognition.
 - One file, `comptemots.html`, no build step: libraries load from a CDN at pinned versions, on first use.
@@ -43,3 +43,4 @@ CompteMots : [MIT](LICENSE). Les composants gardent leur propre licence · Compo
 | Icônes · Icons : [Phosphor Icons](https://phosphoricons.com/) 2.1.1 | MIT |
 | Geist ([Fontsource](https://fontsource.org/)) | OFL 1.1 |
 | [LanguageTool](https://languagetool.org) 6.6 (serveur auto-hébergé · self-hosted server) | LGPL 2.1 |
+| [Grammalecte](https://grammalecte.net) (paquet Debian · Debian package) | GPL 3 |
