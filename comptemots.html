@@ -159,6 +159,31 @@
   @media (max-width:640px){ .tiles{grid-template-columns:repeat(2,minmax(0,1fr))} }
   .alerte{margin-top:12px;display:flex;align-items:center;gap:8px;font-size:.8125rem;color:var(--ink-2)}
 
+  /* orthographe et grammaire */
+  .verif{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .verif p{margin:0;flex:1;min-width:220px;color:var(--muted);font-size:.8125rem}
+  .verif a{color:var(--ink);text-underline-offset:2px}
+  #vprog{margin-top:12px}
+  button.tile{font:inherit;color:inherit;text-align:start;border:0;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:background-color .15s,box-shadow .15s}
+  button.tile > span{display:block}
+  button.tile .l{display:flex;align-items:center;gap:8px}
+  @media (hover:hover){ button.tile:hover{background:color-mix(in oklab,var(--well),var(--ink) 4%)} }
+  button.tile[aria-pressed="true"]{background:color-mix(in oklab,var(--measure) 14%,var(--well));box-shadow:inset 0 0 0 1.5px color-mix(in oklab,var(--measure) 50%,transparent)}
+  button.tile:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+  .pt.c-orth{background:var(--danger)} .pt.c-gram{background:var(--warn)} .pt.c-typo{background:var(--measure)} .pt.c-style{background:var(--faint)}
+  .fautes{display:flex;flex-direction:column;gap:2px;margin-top:12px}
+  .faute{display:grid;grid-template-columns:8px minmax(0,1fr);gap:4px 12px;padding:10px 12px;border-radius:10px}
+  .faute:nth-child(even){background:var(--well)}
+  .faute > .pt{margin-top:7px}
+  .faute .ctx{overflow-wrap:anywhere}
+  .faute mark{background:none;color:inherit;text-decoration:underline wavy var(--danger) 1.5px;text-underline-offset:4px;text-decoration-skip-ink:none}
+  .faute .msg,.faute .sug{grid-column:2;font-size:.8125rem}
+  .faute .msg{color:var(--muted)}
+  .faute .sug{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+  .faute .sug b{font-weight:500;padding:1px 8px;border-radius:6px;background:var(--subtle);box-shadow:inset 0 0 0 1px var(--line)}
+  .faute .ou{color:var(--faint);margin-inline-start:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:50%}
+  .vide{margin:12px 0 0;color:var(--muted)}
+  #suite{margin-top:12px}
   h2{margin:32px 0 8px;font-size:.8125rem;font-weight:600;color:var(--muted);letter-spacing:0}
   .rows{display:flex;flex-direction:column;gap:2px}
   .row{display:grid;grid-template-columns:36px minmax(0,1fr) 72px 64px 180px;align-items:center;gap:12px;min-height:56px;padding:6px 10px;border-radius:10px}
@@ -204,6 +229,10 @@
   .btn:active{scale:.97}
   .btn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
   .btn[aria-disabled="true"]{opacity:.45;cursor:not-allowed;scale:none}
+  .btn[aria-busy="true"] > *{visibility:hidden}
+  .btn[aria-busy="true"]::after{content:"";position:absolute;inset:0;margin:auto;box-sizing:border-box;inline-size:var(--btn-icon);block-size:var(--btn-icon);border-radius:50%;
+    border:2px solid currentColor;border-inline-end-color:transparent;animation:btn-spin .8s linear infinite}
+  @keyframes btn-spin{to{rotate:1turn}}
   @media (prefers-reduced-motion:reduce){ .btn{transition:none} .btn:active{scale:none} }
   .btn[data-variant="discret"] .moon,:root[data-theme="dark"] .btn[data-variant="discret"] .sun{display:block}
   .btn[data-variant="discret"] .sun,:root[data-theme="dark"] .btn[data-variant="discret"] .moon{display:none}
@@ -316,11 +345,28 @@
       <div class="rows" id="rows" role="table" aria-label="Détail par page">
         <div class="row head" role="row"><span role="columnheader"></span><span role="columnheader">Page</span><span class="r" role="columnheader">Mots</span><span class="r" role="columnheader">Lignes</span><span role="columnheader">État</span></div>
       </div>
+
+      <h2>Orthographe et grammaire</h2>
+      <div class="verif">
+        <p>Le texte est envoyé à <a href="https://languagetool.org" target="_blank" rel="noopener">LanguageTool</a>, qui le vérifie sur ses serveurs.<span id="vocr" hidden> Sur les photos, une lettre mal lue compte comme une faute.</span></p>
+        <button class="btn" data-variant="secondaire" id="verifier" type="button"><span>Vérifier le texte</span></button>
+      </div>
+      <div class="progress" id="vprog" hidden><div class="track"><div class="bar" id="vbar"></div></div><span id="vstatut" role="status" aria-live="polite"></span></div>
+      <div class="alerte" id="valerte" hidden><span class="pt err"></span><span id="valerteTxt"></span></div>
+      <div class="tiles" id="vtiles" hidden>
+        <button class="tile" type="button" data-c="orth" aria-pressed="false"><span class="l"><i class="pt c-orth"></i>Orthographe</span><span class="v num">0</span></button>
+        <button class="tile" type="button" data-c="gram" aria-pressed="false"><span class="l"><i class="pt c-gram"></i>Grammaire</span><span class="v num">0</span></button>
+        <button class="tile" type="button" data-c="typo" aria-pressed="false"><span class="l"><i class="pt c-typo"></i>Ponctuation et typographie</span><span class="v num">0</span></button>
+        <button class="tile" type="button" data-c="style" aria-pressed="false"><span class="l"><i class="pt c-style"></i>Style</span><span class="v num">0</span></button>
+      </div>
+      <p class="vide" id="vide" hidden>Aucune faute relevée.</p>
+      <div class="fautes" id="fautes"></div>
+      <button class="btn" data-variant="secondaire" id="suite" type="button" hidden><span>Afficher la suite</span></button>
     </section>
   </main>
 
   <footer>
-    <svg class="i" viewBox="0 0 256 256" aria-hidden="true"><path d="M208,40H48A16,16,0,0,0,32,56v56c0,52.72,25.52,84.67,46.93,102.19,23.06,18.86,46,25.26,47,25.53a8,8,0,0,0,4.2,0c1-.27,23.91-6.67,47-25.53C198.48,196.67,224,164.72,224,112V56A16,16,0,0,0,208,40Zm0,72c0,37.07-13.66,67.16-40.6,89.42A129.3,129.3,0,0,1,128,223.62a128.25,128.25,0,0,1-38.92-21.81C61.82,179.51,48,149.3,48,112l0-56,160,0ZM82.34,141.66a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35a8,8,0,0,1,11.32,11.32l-56,56a8,8,0,0,1-11.32,0Z"/></svg>Tout est compté dans le navigateur. Aucun fichier ne quitte l'appareil ; seul le moteur de lecture des photos se télécharge à son premier usage.
+    <svg class="i" viewBox="0 0 256 256" aria-hidden="true"><path d="M208,40H48A16,16,0,0,0,32,56v56c0,52.72,25.52,84.67,46.93,102.19,23.06,18.86,46,25.26,47,25.53a8,8,0,0,0,4.2,0c1-.27,23.91-6.67,47-25.53C198.48,196.67,224,164.72,224,112V56A16,16,0,0,0,208,40Zm0,72c0,37.07-13.66,67.16-40.6,89.42A129.3,129.3,0,0,1,128,223.62a128.25,128.25,0,0,1-38.92-21.81C61.82,179.51,48,149.3,48,112l0-56,160,0ZM82.34,141.66a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35a8,8,0,0,1,11.32,11.32l-56,56a8,8,0,0,1-11.32,0Z"/></svg>Le comptage se fait dans le navigateur : aucun fichier ne quitte l'appareil. Seule la vérification d'orthographe, quand vous la lancez, envoie le texte à LanguageTool.
   </footer>
 </div>
 <div id="mesureDocx" aria-hidden="true"></div>
@@ -363,15 +409,16 @@ const RE_MOT = /[\p{L}\p{N}]/u;
 function compter(paras) {
   // paras : paragraphes, chacun en une ligne de texte ; les retours internes valent une espace
   let mots = 0, signes = 0, signesSE = 0, n = 0;
+  const texte = [];
   for (const p of paras) {
     const t = p.replace(/\s+/g, ' ').trim();
     if (!t) continue;
-    n++;
+    n++; texte.push(t);
     mots += t.split(' ').filter(w => RE_MOT.test(w)).length;
     signes += [...t].length;
     signesSE += [...t.replace(/\s/g, '')].length;
   }
-  return { mots, signes, signesSE, paras: n };
+  return { mots, signes, signesSE, paras: n, texte };   // texte : gardé pour la vérification d'orthographe
 }
 // Lignes reconnues ou extraites -> paragraphes : un mot coupé en fin de ligne est recollé (« trans- / port »)
 function joindre(lignes) { return lignes.join('\n').replace(/(\p{L})-\n(\p{Ll})/gu, '$1$2').replace(/\n/g, ' '); }
@@ -544,7 +591,7 @@ function ouvrir(liste) {
     if (g === 'pdf') { const u = { file: f, nom: f.name, kind: 'pdfdoc', etat: 'attente' }; lot.push(u); }
     else lot.push({ file: f, nom: f.name, kind: g || 'inconnu', etat: 'attente' });
   }
-  unites.push(...lot); total += lot.length; entete(); afficher();
+  unites.push(...lot); total += lot.length; oublierVerif(); entete(); afficher();
   for (const u of lot) file_ = file_.then(() => traiter(u));
 }
 async function traiter(u) {
@@ -606,6 +653,10 @@ function afficher() {
   $('alerteTxt').textContent = [
     doute && `${doute} page${doute > 1 ? 's' : ''} à lecture incertaine : comptes approximatifs`,
     err && `${err} fichier${err > 1 ? 's' : ''} non lu${err > 1 ? 's' : ''}, hors comptes`].filter(Boolean).join(' · ');
+  const pret = faits >= total && ok.length > 0;
+  $('verifier').setAttribute('aria-disabled', String(!pret));
+  $('verifier').title = pret ? '' : 'Disponible quand toutes les pages sont lues';
+  $('vocr').hidden = !ok.some(u => u.conf != null);
   // détail
   const rows = $('rows'), head = rows.firstElementChild;
   rows.replaceChildren(head, ...unites.map(ligne));
@@ -633,10 +684,114 @@ function ligne(u) {
   return r;
 }
 function fermer() {
-  unites = []; faits = 0; total = 0; file_ = Promise.resolve();
+  unites = []; faits = 0; total = 0; file_ = Promise.resolve(); oublierVerif();
   $('shell').dataset.loaded = '0'; $('accueil').hidden = false; $('travail').hidden = true; $('progress').hidden = true;
   afficher();
 }
+
+/* ---------- orthographe et grammaire : API publique de LanguageTool ----------
+   Limites de l'API gratuite : 20 Ko par requête, 75 Ko et 20 requêtes par minute. Le texte part en morceaux
+   coupés entre deux paragraphes, espacés pour rester sous ces limites. Lancée à la demande seulement. */
+const LT = 'https://api.languagetool.org/v2/check', LT_OCTETS = 18000, LT_PAGE = 100;
+const enc = new TextEncoder(), octets = t => enc.encode(t).length;
+const dormir = ms => new Promise(r => setTimeout(r, ms));
+let vGen = 0, fautes = [], filtre = null, montrees = LT_PAGE, vFini = false;
+function categorie(m) {
+  const t = (m.rule?.issueType || '').toLowerCase(), c = m.rule?.category?.id || '';
+  if (t === 'misspelling' || c === 'TYPOS') return 'orth';
+  if (t === 'grammar' || c === 'GRAMMAR' || c === 'CONFUSED_WORDS') return 'gram';
+  if (['typographical', 'whitespace', 'characters', 'punctuation'].includes(t) || c === 'PUNCTUATION' || c === 'TYPOGRAPHY') return 'typo';
+  return 'style';
+}
+function couper(p) {   // un paragraphe trop long pour une requête est coupé entre deux phrases
+  if (octets(p) <= LT_OCTETS) return [p];
+  const res = []; let c = '';
+  for (const ph of p.match(/[^.!?…]+[.!?…]*\s*/g) || [p]) { if (c && octets(c + ph) > LT_OCTETS) { res.push(c); c = ''; } c += ph; }
+  if (c) res.push(c);
+  return res;
+}
+function morceaux() {
+  const out = []; let cur = { texte: '', segs: [] };
+  for (const u of unites) if (u.etat === 'fait') for (const p of u.texte || []) for (const t of couper(p)) {
+    if (cur.texte && octets(cur.texte) + octets(t) + 2 > LT_OCTETS) { out.push(cur); cur = { texte: '', segs: [] }; }
+    if (cur.texte) cur.texte += '\n\n';
+    cur.segs.push({ debut: cur.texte.length, u }); cur.texte += t;
+  }
+  if (cur.texte) out.push(cur);
+  return out;
+}
+const envoyer = t => fetch(LT, { method: 'POST', body: new URLSearchParams({ text: t, language: 'fr' }) });
+async function verifier() {
+  const gen = ++vGen, lots = morceaux();
+  if (!lots.length) return;
+  fautes = []; filtre = null; montrees = LT_PAGE; vFini = false;
+  $('verifier').setAttribute('aria-busy', 'true'); $('valerte').hidden = true; $('vprog').hidden = false; $('vbar').style.transform = 'scaleX(0)';
+  afficherFautes();
+  let prochain = 0;
+  try {
+    for (let i = 0; i < lots.length; i++) {
+      const L = lots[i];
+      $('vstatut').textContent = lots.length > 1 ? `Vérification ${i + 1}/${lots.length}…` : 'Vérification…';
+      if (prochain > performance.now()) await dormir(prochain - performance.now());
+      if (gen !== vGen) return;
+      let r = await envoyer(L.texte);
+      if (r.status === 429) {   // débit dépassé : une minute d'attente, un seul nouvel essai
+        $('vstatut').textContent = 'LanguageTool limite le débit : reprise dans une minute…';
+        await dormir(61000); if (gen !== vGen) return;
+        r = await envoyer(L.texte);
+      }
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const data = await r.json();
+      if (gen !== vGen) return;
+      prochain = performance.now() + Math.max(3200, octets(L.texte) / 75000 * 60000);
+      for (const m of data.matches || []) fautes.push({ m, cat: categorie(m), u: L.segs.findLast(s => s.debut <= m.offset).u });
+      $('vbar').style.transform = `scaleX(${(i + 1) / lots.length})`;
+      afficherFautes();
+    }
+    vFini = true;
+  } catch (e) {
+    if (gen !== vGen) return;
+    $('valerteTxt').textContent = 'LanguageTool injoignable ou indisponible : vérification incomplète. Relancez dans un moment.';
+    $('valerte').hidden = false;
+  } finally {
+    if (gen === vGen) { $('verifier').removeAttribute('aria-busy'); $('vprog').hidden = true; afficherFautes(); }
+  }
+}
+function afficherFautes() {
+  $('vtiles').hidden = !fautes.length && !vFini;
+  for (const b of $('vtiles').children) {
+    b.querySelector('.v').textContent = fmt.format(fautes.filter(f => f.cat === b.dataset.c).length);
+    b.setAttribute('aria-pressed', String(filtre === b.dataset.c));
+  }
+  const liste = filtre ? fautes.filter(f => f.cat === filtre) : fautes;
+  $('vide').hidden = !(vFini && !fautes.length);
+  $('fautes').replaceChildren(...liste.slice(0, montrees).map(carte));
+  $('suite').hidden = liste.length <= montrees;
+  $('suite').firstElementChild.textContent = `Afficher la suite (${fmt.format(liste.length - montrees)})`;
+}
+function carte(f) {
+  const { m } = f, c = m.context, el = (tag, cls, txt) => Object.assign(document.createElement(tag), cls ? { className: cls } : {}, txt != null ? { textContent: txt } : {});
+  const d = el('div', 'faute');
+  const ctx = el('div', 'ctx');
+  ctx.append(c.text.slice(0, c.offset), el('mark', '', c.text.slice(c.offset, c.offset + c.length)), c.text.slice(c.offset + c.length));
+  const sug = el('div', 'sug');
+  for (const r of (m.replacements || []).slice(0, 3)) sug.append(el('b', '', r.value));
+  if (unites.length > 1) sug.append(el('span', 'ou', f.u.nom));
+  d.append(el('i', 'pt c-' + f.cat), ctx, el('div', 'msg', m.message));
+  if (sug.childNodes.length) d.append(sug);
+  return d;
+}
+function oublierVerif() {
+  vGen++; fautes = []; filtre = null; vFini = false;
+  $('verifier').removeAttribute('aria-busy'); $('vprog').hidden = true; $('valerte').hidden = true;
+  afficherFautes();
+}
+$('verifier').addEventListener('click', () => { if ($('verifier').getAttribute('aria-busy') !== 'true') verifier(); });
+$('vtiles').addEventListener('click', e => {
+  const b = e.target.closest('button.tile'); if (!b) return;
+  filtre = filtre === b.dataset.c ? null : b.dataset.c; montrees = LT_PAGE; afficherFautes();
+});
+$('suite').addEventListener('click', () => { montrees += LT_PAGE; afficherFautes(); });
 
 /* ---------- entrées : dépôt sur la page, choix, photo, ajout ---------- */
 const imp = $('import');
