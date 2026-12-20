@@ -13,7 +13,7 @@ Compter les mots d'un document sans rien installer : un fichier Word, un PDF, ou
 **Principes**
 
 - Local : le comptage se fait dans le navigateur, aucun fichier ne quitte l'appareil. Pas de compte.
-- Orthographe et grammaire : à la demande, le texte est envoyé à l'API publique de [LanguageTool](https://languagetool.org), par morceaux de 18 Ko au plus, sous ses limites d'usage.
+- Orthographe et grammaire : [LanguageTool](https://languagetool.org) installé sur votre propre serveur ; le texte ne part chez aucun tiers. Installation sur une VM Debian : `curl -fsSL https://ninjathune-human.github.io/CompteMots/serveur/installer.sh | sudo bash`, puis ouvrir `http://IP-DE-LA-VM:8088/`.
 - Un mot est une suite sans espace contenant une lettre ou un chiffre, comme dans Word.
 - Word : texte, notes et zones de texte lus dans le fichier. PDF : texte de la page, ou reconnaissance si la page est scannée. Photo : reconnaissance de caractères en français.
 - Un seul fichier, `comptemots.html`, sans build : les bibliothèques arrivent du CDN à version figée, à leur premier usage.
@@ -25,7 +25,7 @@ Count the words of a document without installing anything: a Word file, a PDF, o
 **How it works**
 
 - Local: counting runs in the browser, no file leaves the device. No account.
-- Spelling and grammar: on request, the text is sent to the public [LanguageTool](https://languagetool.org) API, in chunks of at most 18 KB, within its usage limits.
+- Spelling and grammar: [LanguageTool](https://languagetool.org) installed on your own server; the text never goes to a third party. Install on a Debian VM: `curl -fsSL https://ninjathune-human.github.io/CompteMots/serveur/installer.sh | sudo bash`, then open `http://VM-IP:8088/`.
 - A word is a run of non-space characters holding a letter or digit, as in Word.
 - Word: text, notes and text boxes read from the file. PDF: the page's text, or recognition on scanned pages. Photo: French character recognition.
 - One file, `comptemots.html`, no build step: libraries load from a CDN at pinned versions, on first use.
@@ -42,4 +42,4 @@ CompteMots : [MIT](LICENSE). Les composants gardent leur propre licence · Compo
 | [tesseract.js](https://tesseract.projectnaptha.com/) 5.1.1 | Apache 2.0 |
 | Icônes · Icons : [Phosphor Icons](https://phosphoricons.com/) 2.1.1 | MIT |
 | Geist ([Fontsource](https://fontsource.org/)) | OFL 1.1 |
-| Vérification · Checking : API publique · public API [LanguageTool](https://languagetool.org) | Service, [conditions](https://dev.languagetool.org/public-http-api) · terms |
+| [LanguageTool](https://languagetool.org) 6.6 (serveur auto-hébergé · self-hosted server) | LGPL 2.1 |

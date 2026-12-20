@@ -348,7 +348,7 @@
 
       <h2>Orthographe et grammaire</h2>
       <div class="verif">
-        <p>Le texte est envoyé à <a href="https://languagetool.org" target="_blank" rel="noopener">LanguageTool</a>, qui le vérifie sur ses serveurs.<span id="vocr" hidden> Sur les photos, une lettre mal lue compte comme une faute.</span></p>
+        <p><span id="vinfo">Vérification par <a href="https://languagetool.org" target="_blank" rel="noopener">LanguageTool</a>, installé sur votre propre serveur : le texte ne part chez aucun tiers.</span><span id="vocr" hidden> Sur les photos, une lettre mal lue compte comme une faute.</span></p>
         <button class="btn" data-variant="secondaire" id="verifier" type="button"><span>Vérifier le texte</span></button>
       </div>
       <div class="progress" id="vprog" hidden><div class="track"><div class="bar" id="vbar"></div></div><span id="vstatut" role="status" aria-live="polite"></span></div>
@@ -366,7 +366,7 @@
   </main>
 
   <footer>
-    <svg class="i" viewBox="0 0 256 256" aria-hidden="true"><path d="M208,40H48A16,16,0,0,0,32,56v56c0,52.72,25.52,84.67,46.93,102.19,23.06,18.86,46,25.26,47,25.53a8,8,0,0,0,4.2,0c1-.27,23.91-6.67,47-25.53C198.48,196.67,224,164.72,224,112V56A16,16,0,0,0,208,40Zm0,72c0,37.07-13.66,67.16-40.6,89.42A129.3,129.3,0,0,1,128,223.62a128.25,128.25,0,0,1-38.92-21.81C61.82,179.51,48,149.3,48,112l0-56,160,0ZM82.34,141.66a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35a8,8,0,0,1,11.32,11.32l-56,56a8,8,0,0,1-11.32,0Z"/></svg>Le comptage se fait dans le navigateur : aucun fichier ne quitte l'appareil. Seule la vérification d'orthographe, quand vous la lancez, envoie le texte à LanguageTool.
+    <svg class="i" viewBox="0 0 256 256" aria-hidden="true"><path d="M208,40H48A16,16,0,0,0,32,56v56c0,52.72,25.52,84.67,46.93,102.19,23.06,18.86,46,25.26,47,25.53a8,8,0,0,0,4.2,0c1-.27,23.91-6.67,47-25.53C198.48,196.67,224,164.72,224,112V56A16,16,0,0,0,208,40Zm0,72c0,37.07-13.66,67.16-40.6,89.42A129.3,129.3,0,0,1,128,223.62a128.25,128.25,0,0,1-38.92-21.81C61.82,179.51,48,149.3,48,112l0-56,160,0ZM82.34,141.66a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35a8,8,0,0,1,11.32,11.32l-56,56a8,8,0,0,1-11.32,0Z"/></svg>Le comptage se fait dans le navigateur : aucun fichier ne quitte l'appareil. La vérification d'orthographe passe par votre propre serveur, jamais par un tiers.
   </footer>
 </div>
 <div id="mesureDocx" aria-hidden="true"></div>
@@ -653,9 +653,9 @@ function afficher() {
   $('alerteTxt').textContent = [
     doute && `${doute} page${doute > 1 ? 's' : ''} à lecture incertaine : comptes approximatifs`,
     err && `${err} fichier${err > 1 ? 's' : ''} non lu${err > 1 ? 's' : ''}, hors comptes`].filter(Boolean).join(' · ');
-  const pret = faits >= total && ok.length > 0;
+  const pret = LT && faits >= total && ok.length > 0;
   $('verifier').setAttribute('aria-disabled', String(!pret));
-  $('verifier').title = pret ? '' : 'Disponible quand toutes les pages sont lues';
+  $('verifier').title = !LT ? 'Disponible dans CompteMots ouvert depuis votre serveur' : pret ? '' : 'Disponible quand toutes les pages sont lues';
   $('vocr').hidden = !ok.some(u => u.conf != null);
   // détail
   const rows = $('rows'), head = rows.firstElementChild;
@@ -689,10 +689,12 @@ function fermer() {
   afficher();
 }
 
-/* ---------- orthographe et grammaire : API publique de LanguageTool ----------
-   Limites de l'API gratuite : 20 Ko par requête, 75 Ko et 20 requêtes par minute. Le texte part en morceaux
-   coupés entre deux paragraphes, espacés pour rester sous ces limites. Lancée à la demande seulement. */
-const LT = 'https://api.languagetool.org/v2/check', LT_OCTETS = 18000, LT_PAGE = 100;
+/* ---------- orthographe et grammaire : LanguageTool installé sur votre propre serveur ----------
+   La page servie par ce serveur (nginx) lui transmet /v2/check : le texte ne part chez aucun tiers.
+   Ailleurs (GitHub Pages, fichier ouvert en local), pas de serveur : le bouton reste en place, désactivé.
+   Le texte part en morceaux de 18 Ko au plus, coupés entre deux paragraphes. */
+const LT = /(^|\.)github\.io$/.test(location.hostname) || location.protocol === 'file:' ? null : new URL('v2/check', location.href).href;
+const LT_OCTETS = 18000, LT_PAGE = 100;
 const enc = new TextEncoder(), octets = t => enc.encode(t).length;
 const dormir = ms => new Promise(r => setTimeout(r, ms));
 let vGen = 0, fautes = [], filtre = null, montrees = LT_PAGE, vFini = false;
@@ -727,23 +729,19 @@ async function verifier() {
   fautes = []; filtre = null; montrees = LT_PAGE; vFini = false;
   $('verifier').setAttribute('aria-busy', 'true'); $('valerte').hidden = true; $('vprog').hidden = false; $('vbar').style.transform = 'scaleX(0)';
   afficherFautes();
-  let prochain = 0;
   try {
     for (let i = 0; i < lots.length; i++) {
       const L = lots[i];
       $('vstatut').textContent = lots.length > 1 ? `Vérification ${i + 1}/${lots.length}…` : 'Vérification…';
-      if (prochain > performance.now()) await dormir(prochain - performance.now());
-      if (gen !== vGen) return;
       let r = await envoyer(L.texte);
       if (r.status === 429) {   // débit dépassé : une minute d'attente, un seul nouvel essai
-        $('vstatut').textContent = 'LanguageTool limite le débit : reprise dans une minute…';
+        $('vstatut').textContent = 'Serveur occupé : reprise dans une minute…';
         await dormir(61000); if (gen !== vGen) return;
         r = await envoyer(L.texte);
       }
       if (!r.ok) throw new Error('HTTP ' + r.status);
       const data = await r.json();
       if (gen !== vGen) return;
-      prochain = performance.now() + Math.max(3200, octets(L.texte) / 75000 * 60000);
       for (const m of data.matches || []) fautes.push({ m, cat: categorie(m), u: L.segs.findLast(s => s.debut <= m.offset).u });
       $('vbar').style.transform = `scaleX(${(i + 1) / lots.length})`;
       afficherFautes();
@@ -751,7 +749,7 @@ async function verifier() {
     vFini = true;
   } catch (e) {
     if (gen !== vGen) return;
-    $('valerteTxt').textContent = 'LanguageTool injoignable ou indisponible : vérification incomplète. Relancez dans un moment.';
+    $('valerteTxt').textContent = 'Serveur LanguageTool injoignable : vérification incomplète. Vérifiez que la VM est allumée, puis relancez.';
     $('valerte').hidden = false;
   } finally {
     if (gen === vGen) { $('verifier').removeAttribute('aria-busy'); $('vprog').hidden = true; afficherFautes(); }
@@ -786,6 +784,7 @@ function oublierVerif() {
   $('verifier').removeAttribute('aria-busy'); $('vprog').hidden = true; $('valerte').hidden = true;
   afficherFautes();
 }
+if (!LT) $('vinfo').textContent = "La vérification fonctionne dans CompteMots ouvert depuis votre serveur, où LanguageTool est installé.";
 $('verifier').addEventListener('click', () => { if ($('verifier').getAttribute('aria-busy') !== 'true') verifier(); });
 $('vtiles').addEventListener('click', e => {
   const b = e.target.closest('button.tile'); if (!b) return;
