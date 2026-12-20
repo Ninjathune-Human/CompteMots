@@ -1,0 +1,22 @@
+[
+ ["Il a manger trop vite, et les enfant sont partit.", ["manger>mangé","enfant>enfants","partit>partis"]],
+ ["Les fleurs que j'ai cueilli sont fanées.", ["cueilli>cueillies"]],
+ ["Elle s'est permise de répondre.", ["permise>permis"]],
+ ["Ils se sont succédés pendant des années.", ["succédés>succédé"]],
+ ["Je vous est envoyé le dossier hier.", ["est>ai"]],
+ ["Les documents que vous m'avez demandé sont joints.", ["demandé>demandés"]],
+ ["Quelque soit la solution, nous la mettrons en œuvre.", ["Quelque soit>Quelle que soit"]],
+ ["Il faut qu'il soit prêt a partir.", ["a>à"]],
+ ["Ces deux maisons on été vendues l'an dernier.", ["on>ont"]],
+ ["Nous avons acceuilli les nouveaux arrivant.", ["acceuilli>accueilli","arrivant>arrivants"]],
+ ["Leurs réponses ont étés claires.", ["étés>été"]],
+ ["Je me suis rendu compte qu'elle étais partie.", ["étais>était"]],
+ ["Après qu'il soit parti, nous avons fermé la porte.", ["soit>est"]],
+ ["Tout les jours, il vient vérifier le chantier.", ["Tout>Tous"]],
+ ["Merci de me faire parvenir les pièce manquantes.", ["pièce>pièces"]],
+ ["Les plans qu'il a fait réaliser sont prêts.", []],
+ ["Ci-joint les factures du mois de mars.", []],
+ ["Les enfants sont partis tôt ce matin.", []],
+ ["Elle a l'air contente de son travail.", []],
+ ["Nous nous sommes parlé hier soir.", []]
+]
