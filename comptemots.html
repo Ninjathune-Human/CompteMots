@@ -708,12 +708,19 @@ const LT_OCTETS = 18000, LT_PAGE = 100;
 const enc = new TextEncoder(), octets = t => enc.encode(t).length;
 const dormir = ms => new Promise(r => setTimeout(r, ms));
 let vGen = 0, fautes = [], filtre = null, montrees = LT_PAGE, vFini = false, gcPanne = false;
+// LanguageTool range ses règles françaises dans ses propres catégories (CAT_GRAMMAIRE, CAT_TYPOGRAPHIE, MISC…)
 function categorie(m) {
-  const t = (m.rule?.issueType || '').toLowerCase(), c = m.rule?.category?.id || '';
+  const t = (m.rule?.issueType || '').toLowerCase(), c = (m.rule?.category?.id || '').toUpperCase(), id = (m.rule?.id || '').toUpperCase();
   if (t === 'misspelling' || c === 'TYPOS') return 'orth';
-  if (t === 'grammar' || c === 'GRAMMAR' || c === 'CONFUSED_WORDS') return 'gram';
-  if (['typographical', 'whitespace', 'characters', 'punctuation'].includes(t) || c === 'PUNCTUATION' || c === 'TYPOGRAPHY') return 'typo';
+  if (t === 'grammar' || /GRAMM|CONFUS|HOMONYM|ACCORD|CONJUG/.test(c)) return 'gram';
+  if (['typographical', 'whitespace', 'characters', 'punctuation'].includes(t) || /TYPO|PUNCT|PONCT/.test(c) || /WHITESPACE|SPACE|ESPACE/.test(id)) return 'typo';
   return 'style';
+}
+// Mot inconnu commençant par une majuscule hors début de phrase : sans doute un nom propre (Malo, Rossi)
+function nomPropre(texte, f) {
+  if (f.cat !== 'orth' || !/^\p{Lu}/u.test(texte.slice(f.debut, f.fin))) return false;
+  const avant = texte.slice(0, f.debut).replace(/[\s«"“(]+$/u, '');
+  return avant !== '' && !/[.!?…:—\n]$/.test(avant);
 }
 // Types de Grammalecte : typographie, style, le reste est grammaire ; les fautes de dictionnaire sont de l'orthographe
 const GC_TYPO = new Set(['typo', 'esp', 'nbsp', 'num', 'eif', 'tu', 'maj']), GC_STYLE = new Set(['bs', 'pleo', 'redon1', 'redon2', 'mc', 'liga']);
@@ -777,9 +784,13 @@ function croiser(texte, lt, gc) {
     const dans = s => texte.slice(a.debut, g[0].debut) + s + texte.slice(g[0].fin, a.fin);
     const communes = g[0].sugg.map(dans).filter(v => a.sugg.includes(v));
     const sugg = [...new Set([...communes, ...a.sugg])];
-    res.push({ ...a, msg: a.msg, sugg, src: 'deux', accord: communes.length > 0 });
+    const cat = a.cat === 'orth' || g[0].cat === 'orth' ? 'orth' : a.cat === 'gram' || g[0].cat === 'gram' ? 'gram' : a.cat;
+    res.push({ ...a, cat, msg: a.msg, sugg, src: 'deux', accord: communes.length > 0 });
   }
   (gc || []).forEach((x, i) => { if (!pris.has(i)) res.push({ ...x, src: 'Grammalecte' }); });
+  // un mot reconnu comme nom propre en milieu de phrase l'est aussi en début de phrase
+  const propres = new Set(res.filter(f => nomPropre(texte, f)).map(f => texte.slice(f.debut, f.fin)));
+  for (const f of res) if (f.cat === 'orth' && propres.has(texte.slice(f.debut, f.fin))) { f.src = 'nom propre ?'; f.accord = false; }
   return res.sort((x, y) => x.debut - y.debut);
 }
 async function verifier() {
