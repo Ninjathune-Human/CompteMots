@@ -189,6 +189,17 @@
   .faute .ou{color:var(--faint);margin-inline-start:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:50%}
   .vide{margin:12px 0 0;color:var(--muted)}
   #suite{margin-top:12px}
+  /* mots acceptés : retirés des alertes d'orthographe, gardés dans ce navigateur */
+  .btn.petit{--btn-h:1.75rem;--btn-icon:1rem;font-size:.8125rem}
+  @media (pointer:coarse){ .btn.petit{--btn-h:2.25rem} }
+  .btn > .chevron{transition:rotate .2s} .btn[aria-expanded="true"] > .chevron{rotate:180deg}
+  .mots{margin-top:8px}
+  .mots > .btn{margin-inline-start:calc(-1 * var(--btn-pad-text));color:var(--ink-2);font-weight:500}
+  .motsListe{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+  .mot{display:inline-flex;align-items:center;gap:2px;padding-inline-start:10px;border-radius:8px;background:var(--subtle);box-shadow:inset 0 0 0 1.5px var(--line);font-size:.8125rem}
+  .mot > .btn{--btn-h:1.75rem;--btn-bg:transparent;--btn-fg:var(--muted)}
+  @media (pointer:coarse){ .mot > .btn{--btn-h:2.25rem} }
+  @media (prefers-reduced-motion:reduce){ .btn > .chevron{transition:none} }
   h2{margin:32px 0 8px;font-size:.8125rem;font-weight:600;color:var(--muted);letter-spacing:0}
   .rows{display:flex;flex-direction:column;gap:2px}
   .row{display:grid;grid-template-columns:36px minmax(0,1fr) 72px 64px 180px;align-items:center;gap:12px;min-height:56px;padding:6px 10px;border-radius:10px}
@@ -365,6 +376,13 @@
         <button class="tile" type="button" data-c="style" aria-pressed="false"><span class="l"><i class="pt c-style"></i>Style</span><span class="v num">0</span></button>
       </div>
       <p class="vbilan" id="vbilan" hidden></p>
+      <div class="mots" id="mots" hidden>
+        <button class="btn petit" data-variant="discret" id="motsBtn" type="button" aria-expanded="false" aria-controls="motsListe">
+          <span id="motsTxt">Mots acceptés</span>
+          <svg class="chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="M6 8l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <div class="motsListe" id="motsListe" hidden></div>
+      </div>
       <p class="vide" id="vide" hidden>Aucune faute relevée.</p>
       <div class="fautes" id="fautes"></div>
       <button class="btn" data-variant="secondaire" id="suite" type="button" hidden><span>Afficher la suite</span></button>
@@ -698,15 +716,22 @@ function fermer() {
 /* ---------- orthographe et grammaire : LanguageTool et Grammalecte, installés sur votre propre serveur ----------
    La page servie par ce serveur (nginx) lui transmet /v2/check (LanguageTool) et /grammalecte/ : le texte ne part chez aucun tiers.
    Ailleurs (GitHub Pages, fichier ouvert en local), pas de serveur : le bouton reste en place, désactivé.
-   Les deux correcteurs analysent chaque morceau (18 Ko au plus, coupé entre deux paragraphes). Une faute soulignée
-   au même endroit par les deux est « confirmée » ; signalée par un seul, elle est « à vérifier ». Les corrections
-   proposées par les deux passent en tête : chacun seul se trompe parfois de correction, rarement les deux ensemble. */
+   Les deux correcteurs analysent chaque morceau (18 Ko au plus, coupé entre deux paragraphes). Chaque alerte reçoit une
+   fiabilité mesurée sur le banc d'essai (serveur/banc) : au-dessus du seuil elle est « fiable », sinon « à vérifier ».
+   Les corrections proposées par les deux passent en tête : chacun seul se trompe parfois de correction, rarement les deux ensemble. */
 const SERVEUR = !(/(^|\.)github\.io$/.test(location.hostname) || location.protocol === 'file:');
 const LT = SERVEUR ? new URL('v2/check', location.href).href : null;
 const GC = SERVEUR ? new URL('grammalecte/gc_text/fr', location.href).href : null;
 const LT_OCTETS = 18000, LT_PAGE = 100;
 const enc = new TextEncoder(), octets = t => enc.encode(t).length;
 const dormir = ms => new Promise(r => setTimeout(r, ms));
+// Mots acceptés par l'utilisateur (noms propres, termes du métier) : gardés dans ce navigateur seulement
+const CLE_MOTS = 'comptemots-mots';
+let acceptes = new Set();
+try { acceptes = new Set(JSON.parse(localStorage.getItem(CLE_MOTS) || '[]')); } catch (_) {}
+const garderMots = () => { try { localStorage.setItem(CLE_MOTS, JSON.stringify([...acceptes].sort())); } catch (_) {} };
+const motDe = f => f.texte.slice(f.debut, f.fin);
+const visible = f => !(f.cat === 'orth' && acceptes.has(motDe(f)));
 let vGen = 0, fautes = [], filtre = null, montrees = LT_PAGE, vFini = false, gcPanne = false;
 // LanguageTool range ses règles françaises dans ses propres catégories (CAT_GRAMMAIRE, CAT_TYPOGRAPHIE, MISC…)
 function categorie(m) {
@@ -751,46 +776,72 @@ async function lireLT(texte, gen) {
     r = await poster(LT, { text: texte, language: 'fr' });
   }
   if (!r.ok) throw new Error('LanguageTool HTTP ' + r.status);
-  // les règles « grammalecte_ » sont Grammalecte vu à travers LanguageTool : il est déjà interrogé directement
-  return (await r.json()).matches.filter(m => !/^grammalecte/i.test(m.rule?.id || '')).map(m => ({
-    debut: m.offset, fin: m.offset + m.length, cat: categorie(m), msg: m.message, sugg: m.replacements.map(x => x.value) }));
+  return depuisLT(await r.json());
 }
+// les règles « grammalecte_ » sont Grammalecte vu à travers LanguageTool : il est déjà interrogé directement
+const depuisLT = j => j.matches.filter(m => !/^grammalecte/i.test(m.rule?.id || '')).map(m => ({
+  debut: m.offset, fin: m.offset + m.length, cat: categorie(m), msg: m.message, sugg: m.replacements.map(x => x.value),
+  regle: 'LT:' + (m.rule?.category?.id || '') }));
 async function lireGC(texte) {
   try {
     const r = await poster(GC, { text: texte });
     if (!r.ok) throw new Error();
-    const d = await r.json();
-    // Grammalecte numérote chaque ligne (à partir de 1), vides comprises ; ses positions partent du début de la ligne
-    const lignes = texte.split('\n'), debuts = []; let pos = 0;
-    for (const l of lignes) { debuts.push(pos); pos += l.length + 1; }
-    const res = [];
-    for (const para of d.data || []) {
-      const o = debuts[para.iParagraph - 1] ?? 0;
-      for (const e of para.lGrammarErrors || []) if (e.sType !== 'apos')   // apostrophe typographique : masquée
-        res.push({ debut: o + e.nStart, fin: o + e.nEnd, cat: gcCat(e.sType), msg: e.sMessage, sugg: e.aSuggestions || [] });
-      for (const e of para.lSpellingErrors || [])
-        res.push({ debut: o + e.nStart, fin: o + e.nEnd, cat: 'orth', msg: 'Mot inconnu du dictionnaire.', sugg: e.aSuggestions || [] });
-    }
-    return res;
+    return depuisGC(await r.json(), texte);
   } catch { gcPanne = true; return null; }
 }
-// Croise les deux lectures d'un même morceau
-function croiser(texte, lt, gc) {
-  const res = [], pris = new Set();
-  for (const a of lt) {
-    const g = (gc || []).filter((x, i) => !pris.has(i) && x.debut < a.fin && a.debut < x.fin && (pris.add(i), true));
-    if (!g.length) { res.push({ ...a, src: gc ? 'LanguageTool' : 'LanguageTool seul' }); continue; }
-    // une correction de Grammalecte, reportée dans l'étendue soulignée par LanguageTool, que LanguageTool propose aussi
-    const dans = s => texte.slice(a.debut, g[0].debut) + s + texte.slice(g[0].fin, a.fin);
-    const communes = g[0].sugg.map(dans).filter(v => a.sugg.includes(v));
-    const sugg = [...new Set([...communes, ...a.sugg])];
-    const cat = a.cat === 'orth' || g[0].cat === 'orth' ? 'orth' : a.cat === 'gram' || g[0].cat === 'gram' ? 'gram' : a.cat;
-    res.push({ ...a, cat, msg: a.msg, sugg, src: 'deux', accord: communes.length > 0 });
+function depuisGC(d, texte) {
+  // Grammalecte numérote chaque ligne (à partir de 1), vides comprises ; ses positions partent du début de la ligne
+  const lignes = texte.split('\n'), debuts = []; let pos = 0;
+  for (const l of lignes) { debuts.push(pos); pos += l.length + 1; }
+  const res = [];
+  for (const para of d.data || []) {
+    const o = debuts[para.iParagraph - 1] ?? 0;
+    for (const e of para.lGrammarErrors || []) if (e.sType !== 'apos')   // apostrophe typographique : masquée
+      res.push({ debut: o + e.nStart, fin: o + e.nEnd, cat: gcCat(e.sType), msg: e.sMessage, sugg: e.aSuggestions || [], regle: 'GC:' + e.sType });
+    for (const e of para.lSpellingErrors || [])
+      res.push({ debut: o + e.nStart, fin: o + e.nEnd, cat: 'orth', msg: 'Mot inconnu du dictionnaire.', sugg: e.aSuggestions || [], regle: 'GC:dico' });
   }
-  (gc || []).forEach((x, i) => { if (!pris.has(i)) res.push({ ...x, src: 'Grammalecte' }); });
+  return res;
+}
+// Fiabilité d'une alerte : part des alertes de sa famille qui portent sur une vraie faute. Mesurée sur 600 phrases de
+// Wikipédia (WiCoPaCo), avant et après correction ; les alertes restant sur les phrases corrigées ont été relues
+// à la main sur un échantillon (25 à 60 par famille, précision de l'ordre de ±15 points), car Wikipédia y garde d'autres fautes.
+// Les familles trop rares pour être mesurées prennent la valeur générale de leur catégorie.
+const SEUIL_FIABLE = 0.75;
+const FIABILITE = {
+  'deux+accord:gram': 0.97, 'deux+accord:orth': 0.79, 'deux:gram': 0.63, 'deux:orth': 0.1,
+  'LT:AGREEMENT': 0.9, 'LT:CAT_GRAMMAIRE': 0.82, 'GC:gn': 0.66, 'GC:dico': 0.05,
+};
+function confiance(f) {
+  if (f.src === 'nom propre ?') return 0;
+  if (f.src === 'deux') return FIABILITE[(f.accord ? 'deux+accord:' : 'deux:') + f.cat] ?? (f.accord ? 0.6 : 0.3);
+  return FIABILITE[f.regle] ?? (f.cat === 'gram' ? 0.4 : 0.1);
+}
+// Croise les deux lectures d'un même morceau.
+// Chaque alerte de LanguageTool est appariée au plus à une alerte de Grammalecte, celle qui la chevauche le plus,
+// et inversement : deux fautes voisines restent deux fautes, aucune alerte n'est avalée par une autre.
+function croiser(texte, lt, gc) {
+  const g = gc || [], res = [], cand = [];
+  const chev = (x, y) => Math.min(x.fin, y.fin) - Math.max(x.debut, y.debut);
+  lt.forEach((a, i) => g.forEach((x, j) => { const c = chev(a, x); if (c > 0) cand.push([c, i, j]); }));
+  cand.sort((p, q) => q[0] - p[0]);
+  const paire = new Map(), prisG = new Set();
+  for (const [, i, j] of cand) if (!paire.has(i) && !prisG.has(j)) { paire.set(i, j); prisG.add(j); }
+  lt.forEach((a, i) => {
+    if (!paire.has(i)) { res.push({ ...a, src: gc ? 'LanguageTool' : 'LanguageTool seul' }); return; }
+    const x = g[paire.get(i)], debut = Math.min(a.debut, x.debut), fin = Math.max(a.fin, x.fin);
+    // chaque correction est réécrite sur l'étendue commune, pour comparer celles des deux correcteurs
+    const sur = (e, v) => texte.slice(debut, e.debut) + v + texte.slice(e.fin, fin);
+    const sa = a.sugg.map(v => sur(a, v)), sx = x.sugg.map(v => sur(x, v));
+    const communes = sx.filter(v => sa.includes(v));   // dans l'ordre de Grammalecte, meilleur classeur sur le banc d'essai
+    const cat = a.cat === 'orth' || x.cat === 'orth' ? 'orth' : a.cat === 'gram' || x.cat === 'gram' ? 'gram' : a.cat;
+    res.push({ debut, fin, cat, msg: a.msg, sugg: [...new Set([...communes, ...sa, ...sx])], src: 'deux', accord: communes.length > 0 });
+  });
+  g.forEach((x, j) => { if (!prisG.has(j)) res.push({ ...x, src: 'Grammalecte' }); });
   // un mot reconnu comme nom propre en milieu de phrase l'est aussi en début de phrase
   const propres = new Set(res.filter(f => nomPropre(texte, f)).map(f => texte.slice(f.debut, f.fin)));
   for (const f of res) if (f.cat === 'orth' && propres.has(texte.slice(f.debut, f.fin))) { f.src = 'nom propre ?'; f.accord = false; }
+  for (const f of res) f.sure = confiance(f) >= SEUIL_FIABLE;
   return res.sort((x, y) => x.debut - y.debut);
 }
 async function verifier() {
@@ -811,7 +862,7 @@ async function verifier() {
     }
     vFini = true;
     if (gcPanne) {
-      $('valerteTxt').textContent = 'Grammalecte injoignable : aucune faute n\'a pu être confirmée par les deux correcteurs.';
+      $('valerteTxt').textContent = 'Grammalecte injoignable : les fautes ne sont signalées que par LanguageTool, leur fiabilité est moindre.';
       $('valerte').hidden = false;
     }
   } catch (e) {
@@ -824,22 +875,24 @@ async function verifier() {
 }
 function afficherFautes() {
   $('vtiles').hidden = !fautes.length && !vFini;
+  const vues = fautes.filter(visible);
   for (const b of $('vtiles').children) {
-    b.querySelector('.v').textContent = fmt.format(fautes.filter(f => f.cat === b.dataset.c).length);
+    b.querySelector('.v').textContent = fmt.format(vues.filter(f => f.cat === b.dataset.c).length);
     b.setAttribute('aria-pressed', String(filtre === b.dataset.c));
   }
-  const sures = fautes.filter(f => f.src === 'deux').length;
-  $('vbilan').hidden = !fautes.length;
-  $('vbilan').textContent = `${fmt.format(sures)} confirmée${sures > 1 ? 's' : ''} par les deux correcteurs · ${fmt.format(fautes.length - sures)} à vérifier`;
-  const liste = filtre ? fautes.filter(f => f.cat === filtre) : fautes;
-  $('vide').hidden = !(vFini && !fautes.length);
+  const sures = vues.filter(f => f.sure).length;
+  $('vbilan').hidden = !vues.length;
+  $('vbilan').textContent = `${fmt.format(sures)} fiable${sures > 1 ? 's' : ''} · ${fmt.format(vues.length - sures)} à vérifier`;
+  const liste = filtre ? vues.filter(f => f.cat === filtre) : vues;
+  $('vide').hidden = !(vFini && !vues.length);
+  afficherMots();
   $('fautes').replaceChildren(...liste.slice(0, montrees).map(carte));
   $('suite').hidden = liste.length <= montrees;
   $('suite').firstElementChild.textContent = `Afficher la suite (${fmt.format(liste.length - montrees)})`;
 }
 function carte(f) {
   const el = (tag, cls, txt) => Object.assign(document.createElement(tag), cls ? { className: cls } : {}, txt != null ? { textContent: txt } : {});
-  const d = el('div', 'faute' + (f.src === 'deux' ? '' : ' doute'));
+  const d = el('div', 'faute' + (f.sure ? '' : ' doute'));
   // contexte : 40 signes de part et d'autre, sans déborder du paragraphe
   const t = f.texte, a = Math.max(t.lastIndexOf('\n', f.debut) + 1, f.debut - 40);
   let b = t.indexOf('\n', f.fin); b = Math.min(b < 0 ? t.length : b, f.fin + 40);
@@ -847,8 +900,15 @@ function carte(f) {
   ctx.append((a > 0 && t[a - 1] !== '\n' ? '…' : '') + t.slice(a, f.debut), el('mark', '', t.slice(f.debut, f.fin)), t.slice(f.fin, b) + (b < t.length && t[b] !== '\n' ? '…' : ''));
   const sug = el('div', 'sug');
   f.sugg.slice(0, 3).forEach((v, i) => sug.append(el('b', i === 0 && f.accord ? 'accord' : '', v)));
-  const ou = el('span', 'ou', (f.src === 'deux' ? 'Confirmée' : 'À vérifier · ' + f.src) + (unites.length > 1 ? ' · ' + f.u.nom : ''));
+  const ou = el('span', 'ou', (f.sure ? 'Fiable' : 'À vérifier') + ' · ' + (f.src === 'deux' ? '2 correcteurs' : f.src) + (unites.length > 1 ? ' · ' + f.u.nom : ''));
   ou.title = f.accord ? 'Les deux correcteurs proposent la première correction' : '';
+  if (f.cat === 'orth') {
+    const acc = el('button', 'btn petit');
+    Object.assign(acc, { type: 'button', title: 'Ne plus signaler ce mot' });
+    acc.dataset.variant = 'discret'; acc.dataset.mot = motDe(f);
+    acc.append(el('span', '', 'Accepter le mot'));
+    sug.append(acc);
+  }
   sug.append(ou);
   d.append(el('i', 'pt c-' + f.cat), ctx, el('div', 'msg', f.msg), sug);
   return d;
@@ -865,6 +925,30 @@ $('vtiles').addEventListener('click', e => {
   filtre = filtre === b.dataset.c ? null : b.dataset.c; montrees = LT_PAGE; afficherFautes();
 });
 $('suite').addEventListener('click', () => { montrees += LT_PAGE; afficherFautes(); });
+function afficherMots() {
+  $('mots').hidden = !acceptes.size || (!fautes.length && !vFini);
+  $('motsTxt').textContent = `Mots acceptés (${fmt.format(acceptes.size)})`;
+  const x = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+  $('motsListe').replaceChildren(...[...acceptes].sort((a, b) => a.localeCompare(b, 'fr')).map(m => {
+    const c = document.createElement('span'); c.className = 'mot'; c.textContent = m;
+    const b = document.createElement('button');
+    Object.assign(b, { type: 'button', className: 'btn', title: 'Retirer ce mot' }); b.dataset.retirer = m;
+    b.setAttribute('aria-label', `Retirer « ${m} » des mots acceptés`); b.innerHTML = x;
+    c.append(b); return c;
+  }));
+}
+$('fautes').addEventListener('click', e => {
+  const b = e.target.closest('button[data-mot]'); if (!b) return;
+  acceptes.add(b.dataset.mot); garderMots(); afficherFautes();
+});
+$('motsBtn').addEventListener('click', () => {
+  const ouvert = $('motsBtn').getAttribute('aria-expanded') !== 'true';
+  $('motsBtn').setAttribute('aria-expanded', String(ouvert)); $('motsListe').hidden = !ouvert;
+});
+$('motsListe').addEventListener('click', e => {
+  const b = e.target.closest('button[data-retirer]'); if (!b) return;
+  acceptes.delete(b.dataset.retirer); garderMots(); afficherFautes();
+});
 
 /* ---------- entrées : dépôt sur la page, choix, photo, ajout ---------- */
 const imp = $('import');
